@@ -55,14 +55,29 @@ export function busyTabScreen(onUseHere: () => void): HTMLElement {
   );
 }
 
-export function welcomeScreen(o: { account: Account | null; onContinue: (selectAccount: boolean) => Promise<string | null> }): HTMLElement {
+export function welcomeScreen(o: {
+  account: Account | null;
+  onContinue: (selectAccount: boolean, signal: AbortSignal) => Promise<string | null>;
+}): HTMLElement {
   const err = h('p', { class: 'error', role: 'alert' });
   const btn = h('button', { type: 'button', class: 'btn btn-primary btn-block google-btn' }, 'Continue with Google');
+  let ctrl: AbortController | null = null;
+  const cancel = h('button', { type: 'button', class: 'btn-link', on: { click: () => ctrl?.abort() } }, 'Cancel');
+  const waiting = h(
+    'p',
+    { class: 'notice info', hidden: true, role: 'status' },
+    'Finish signing in in the small Lemma window. Can’t see it? It may be behind this window. ',
+    cancel,
+  );
   btn.addEventListener('click', async () => {
     err.textContent = '';
-    const p = o.onContinue(!o.account);
+    ctrl = new AbortController();
+    const p = o.onContinue(!o.account, ctrl.signal);
     busy(btn, true, 'Waiting for Google…');
+    waiting.hidden = false;
     const problem = await p;
+    if (!btn.isConnected) return;
+    waiting.hidden = true;
     busy(btn, false, 'Continue with Google');
     if (problem) err.textContent = problem;
   });
@@ -78,8 +93,9 @@ export function welcomeScreen(o: { account: Account | null; onContinue: (selectA
       promise('write', 'Markdown, checklists and LaTeX math. Works offline.'),
     ),
     o.account && accountChip(o.account),
-    h('div', { class: 'actions' }, btn, err),
-    o.account && h('p', { class: 'subtle' }, h('button', { type: 'button', class: 'btn-link', on: { click: () => o.onContinue(true) } }, 'Use a different Google account')),
+    h('div', { class: 'actions' }, btn, waiting, err),
+    o.account &&
+      h('p', { class: 'subtle' }, h('button', { type: 'button', class: 'btn-link', on: { click: () => o.onContinue(true, new AbortController().signal) } }, 'Use a different Google account')),
   );
 }
 

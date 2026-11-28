@@ -114,7 +114,11 @@ export class GoogleAuth {
         opts.signal?.removeEventListener('abort', onAbort);
         fn();
       };
-      const onAbort = () => finish(() => reject(new AuthCancelledError()));
+      const onAbort = () =>
+        finish(() => {
+          if (!w.closed) w.close();
+          reject(new AuthCancelledError());
+        });
       const timer = setTimeout(() => finish(() => reject(new AuthCancelledError('Google sign-in took too long. Try again.'))), 5 * 60_000);
       // If the person closes the sign-in window, stop waiting (small delay lets a final message arrive first).
       const poll = setInterval(() => {

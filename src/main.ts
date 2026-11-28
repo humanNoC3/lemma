@@ -87,7 +87,7 @@ function drive() {
 }
 
 /** Starts Google sign-in. Must run synchronously inside a click/submit handler. */
-function connect(opts: { loginHint?: string; selectAccount?: boolean }): Promise<Token> {
+function connect(opts: { loginHint?: string; selectAccount?: boolean; signal?: AbortSignal }): Promise<Token> {
   try {
     return auth.connect(opts);
   } catch (e) {
@@ -149,8 +149,8 @@ async function route(message?: string): Promise<void> {
 function welcome(account: Account | null, error?: string): HTMLElement {
   const el = welcomeScreen({
     account,
-    onContinue: (selectAccount) =>
-      connect(selectAccount ? { selectAccount: true } : { loginHint: account?.email })
+    onContinue: (selectAccount, signal) =>
+      connect(selectAccount ? { selectAccount: true, signal } : { loginHint: account?.email, signal })
         .then(() => afterGoogle())
         .then(
           () => null,

@@ -382,6 +382,29 @@ test('refuses to run inside another site\'s frame, even without frame-blocking h
   await ctx.close();
 });
 
+test('waiting for Google can be cancelled, and explains where the sign-in window is', async ({ browser }) => {
+  const g = new FakeGoogle();
+  const ctx = await browser.newContext();
+  await g.attach(ctx);
+  const page = await ctx.newPage();
+  await page.goto('./');
+  const popupP = page.waitForEvent('popup');
+  await page.getByRole('button', { name: 'Continue with Google' }).click();
+  const popup = await popupP;
+  await expect(page.getByText('Finish signing in in the small Lemma window.')).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Google sign-in was cancelled.');
+  await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeEnabled();
+  await expect(page.getByText('Finish signing in in the small Lemma window.')).toBeHidden();
+  await expect.poll(() => popup.isClosed()).toBe(true);
+  // Closing the sign-in window by hand also stops the wait.
+  const popup2P = page.waitForEvent('popup');
+  await page.getByRole('button', { name: 'Continue with Google' }).click();
+  await (await popup2P).close();
+  await expect(page.getByRole('alert')).toHaveText('The sign-in window was closed.');
+  await ctx.close();
+});
+
 test('sign-in window refuses to run when not opened by Lemma', async ({ browser }) => {
   const g = new FakeGoogle();
   const ctx = await browser.newContext();

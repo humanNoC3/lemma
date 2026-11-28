@@ -74,6 +74,7 @@ export class GoogleDrive implements DriveApi {
         credentials: 'omit',
         referrerPolicy: 'no-referrer',
         cache: 'no-store',
+        signal: AbortSignal.timeout(30_000), // never spin forever on a dead connection
       });
     } catch (e) {
       if (attempt < 3) {
