@@ -89,11 +89,21 @@ export class GoogleDrive implements DriveApi {
       throw new AuthError();
     }
     let reason = '';
+    let googleMessage = '';
     try {
-      const body = (await res.clone().json()) as { error?: { errors?: { reason?: string }[]; message?: string } };
-      reason = body.error?.errors?.[0]?.reason ?? '';
+      const body = (await res.clone().json()) as {
+        error?: { errors?: { reason?: string }[]; message?: string; details?: { reason?: string }[] };
+      };
+      reason = body.error?.errors?.[0]?.reason ?? body.error?.details?.[0]?.reason ?? '';
+      googleMessage = String(body.error?.message ?? '').slice(0, 300);
     } catch {
       /* not JSON */
+    }
+    if (res.status === 403 && /accessNotConfigured|SERVICE_DISABLED/.test(reason + googleMessage) ) {
+      throw new DriveError(
+        'The Google Drive API is turned off in your Google Cloud project. Turn it on: Google Cloud → APIs & Services → Library → Google Drive API → Enable. Wait one minute, then try again.',
+        403,
+      );
     }
     const retryable = res.status === 429 || res.status >= 500 || /rateLimitExceeded|userRateLimitExceeded/.test(reason);
     if (retryable && attempt < 4) {
@@ -105,7 +115,7 @@ export class GoogleDrive implements DriveApi {
       this.onAuthError();
       throw new AuthError('Lemma does not have permission to use its Drive folder. Reconnect and allow access.');
     }
-    throw new DriveError(`Google Drive error ${res.status}${reason ? ` (${reason})` : ''}.`, res.status);
+    throw new DriveError(`Google Drive error ${res.status}${reason ? ` (${reason})` : ''}${googleMessage ? `: ${googleMessage}` : '.'}`, res.status);
   }
 
   async about(): Promise<DriveUser> {

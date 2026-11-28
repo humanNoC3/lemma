@@ -405,6 +405,21 @@ test('waiting for Google can be cancelled, and explains where the sign-in window
   await ctx.close();
 });
 
+test('a Drive problem after sign-in shows a clear message, never an endless spinner', async ({ browser }) => {
+  const g = new FakeGoogle();
+  g.driveDisabled = true;
+  const D = await newDevice(browser, g);
+  await signIn(D.page);
+  await expect(D.page.getByRole('heading', { name: 'Could not open your Google Drive folder' })).toBeVisible();
+  await expect(D.page.getByText('The Google Drive API is turned off')).toBeVisible();
+  await expect(D.page.getByText('Opening your Google Drive folder…')).toBeHidden();
+  // After the API is turned on, "Try again" continues to vault setup.
+  g.driveDisabled = false;
+  await D.page.getByRole('button', { name: 'Try again' }).click();
+  await expect(D.page.getByRole('heading', { name: 'Choose a passphrase' })).toBeVisible();
+  await D.ctx.close();
+});
+
 test('sign-in window refuses to run when not opened by Lemma', async ({ browser }) => {
   const g = new FakeGoogle();
   const ctx = await browser.newContext();

@@ -29,6 +29,8 @@ export class FakeGoogle {
     return [...this.files.values()].map((f) => `${f.name}\n${f.content}`).join('\n');
   }
 
+  /** Simulate a Cloud project where the Drive API was never enabled. */
+  driveDisabled = false;
   /** URLs of the documents that loaded Google's sign-in script. Must only ever be the sign-in window. */
   gisLoadedBy: string[] = [];
 
@@ -58,6 +60,16 @@ export class FakeGoogle {
     this.requests.push({ method: req.method(), url: url.pathname + url.search, body });
     const auth = (await req.allHeaders())['authorization'] ?? '';
     if (!this.tokens.has(auth.replace(/^Bearer /, ''))) return json(route, 401, { error: { message: 'unauthorized' } });
+    if (this.driveDisabled) {
+      return json(route, 403, {
+        error: {
+          code: 403,
+          message: 'Google Drive API has not been used in project 1234 before or it is disabled.',
+          errors: [{ reason: 'accessNotConfigured' }],
+          status: 'PERMISSION_DENIED',
+        },
+      });
+    }
 
     const p = url.pathname;
     const fields = (f: File) => ({ id: f.id, name: f.name, createdTime: f.createdTime, modifiedTime: f.modifiedTime });

@@ -161,8 +161,20 @@ function welcome(account: Account | null, error?: string): HTMLElement {
   return el;
 }
 
-/** After Google sign-in: identify the account and find (or create) its vault. */
+/**
+ * After Google sign-in: identify the account and find (or create) its vault.
+ * Never leaves a spinner behind: any failure becomes a screen that says what went wrong.
+ */
 async function afterGoogle(): Promise<void> {
+  try {
+    await openDriveFolder();
+  } catch (e) {
+    if (e instanceof AuthError || !auth.connected()) return show(welcome(loadAccount(), describe(e)));
+    show(messageScreen('Could not open your Google Drive folder', describe(e), { label: 'Try again', run: () => void afterGoogle() }));
+  }
+}
+
+async function openDriveFolder(): Promise<void> {
   show(loadingScreen('Opening your Google Drive folder…'));
   const d = drive();
   const user = await d.about();
