@@ -11,7 +11,8 @@ body {
   background: var(--paper); color: var(--ink);
   font: 16px/1.5 'Atkinson Hyperlegible Next', system-ui, sans-serif;
 }
-.card { width: min(400px, 100%); padding: 28px; border: 1px solid var(--line); border-radius: 14px; background: var(--sheet); }
+.signin { width: min(400px, 100%); }
+.card { width: 100%; padding: 28px; border: 1px solid var(--line); border-radius: 14px; background: var(--sheet); }
 .brand { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; font-size: 28px; font-weight: 800; letter-spacing: -0.03em; }
 .qed { width: 0.42em; height: 0.42em; background: var(--accent); }
 h2 { margin: 0 0 6px; font-size: 21px; }
