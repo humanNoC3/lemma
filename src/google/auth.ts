@@ -12,7 +12,7 @@ import { randomId } from '../util/bytes';
 
 export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 export const AUTH_CHANNEL = 'lemma-oauth';
-export const AUTH_PAGE = '/auth/google/';
+export const AUTH_PAGE = `${import.meta.env.BASE_URL}auth/google/`;
 
 export interface Token {
   accessToken: string;

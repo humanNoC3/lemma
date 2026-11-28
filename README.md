@@ -12,7 +12,7 @@ Private notes. Encrypted on your device, stored in your own Google Drive.
 
 ## Start
 
-Follow [docs/SETUP.md](docs/SETUP.md) (≈15 min, free).
+Published by GitHub Pages on every push to `main`. One-time Google sign-in setup: [docs/SETUP.md](docs/SETUP.md).
 
 ## Security
 

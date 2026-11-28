@@ -1,6 +1,8 @@
 // Sign-in window. Runs Google's library here, never in the notes page.
 // First statement: cut the link to the window that opened us, so nothing loaded here can reach your notes.
 window.opener = null;
+// Never run inside a frame (clickjacking).
+if (window.top !== window.self) throw new Error('Lemma sign-in refuses to run inside a frame.');
 
 import '@fontsource/atkinson-hyperlegible-next/400.css';
 import '@fontsource/atkinson-hyperlegible-next/800.css';

@@ -50,6 +50,8 @@ import { openSettings, type SettingsActions } from './ui/settings';
 import { Workspace } from './ui/workspace';
 
 const root = document.getElementById('app')!;
+/** Where the app lives: '/' normally, '/lemma/' on GitHub Pages. */
+const BASE = import.meta.env.BASE_URL;
 let auth: GoogleAuth;
 let session: Session | null = null;
 let workspace: Workspace | null = null;
@@ -564,7 +566,7 @@ function settingsActions(s: Session): SettingsActions {
       caches.delete(id);
       await LocalCache.destroy(id);
       saveAccount(null);
-      location.replace('/');
+      location.replace(BASE);
     },
 
     eraseAll: async () => {
@@ -592,7 +594,7 @@ function settingsActions(s: Session): SettingsActions {
       caches.delete(id);
       await LocalCache.destroy(id);
       saveAccount(null);
-      location.replace('/');
+      location.replace(BASE);
     },
   };
 }
@@ -623,17 +625,20 @@ function registerServiceWorker() {
   const tt = (window as unknown as { trustedTypes?: { createPolicy: (n: string, p: object) => { createScriptURL: (u: string) => string } } }).trustedTypes;
   const policy = tt?.createPolicy('lemma-sw', {
     createScriptURL: (u: string) => {
-      if (u !== '/sw.js') throw new TypeError('Blocked script URL');
+      if (u !== `${BASE}sw.js`) throw new TypeError('Blocked script URL');
       return u;
     },
   });
-  const url = policy ? policy.createScriptURL('/sw.js') : '/sw.js';
-  navigator.serviceWorker.register(url as unknown as string, { scope: '/' }).catch(() => {
+  const url = policy ? policy.createScriptURL(`${BASE}sw.js`) : `${BASE}sw.js`;
+  navigator.serviceWorker.register(url as unknown as string, { scope: BASE }).catch(() => {
     /* offline support unavailable; app still works */
   });
 }
 
 async function main() {
+  // Some hosts (GitHub Pages) cannot send frame-blocking headers. Refuse to run inside a frame,
+  // so no other site can overlay Lemma and trick clicks (clickjacking).
+  if (window.top !== window.self) return;
   applyPrefs();
   wirePage();
   registerServiceWorker();

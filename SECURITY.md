@@ -34,7 +34,8 @@ Drive holds: `vault.json` (wrapped DEK ×2, salts) and `n_<random-id>.json` (cip
 - **CSP**: `default-src 'none'; script-src 'self'`; no inline scripts, no `eval`; `connect-src` only Google APIs; `img-src 'self' data: blob:` (remote images blocked — they would reveal when you read a note); `frame-ancestors 'none'`; `form-action 'none'`; `base-uri 'none'`; `object-src 'none'`.
 - **Trusted Types enforced** — the only HTML sink is the Markdown preview.
 - Preview pipeline: raw HTML in notes is **escaped** (shown as text) → KaTeX with `trust:false`, `maxExpand` → **DOMPurify** (no forms, iframes, SVG `<use>`, `foreignObject`, event handlers, `javascript:` URLs; inline styles only inside KaTeX output and never with `url()`).
-- Other headers: HSTS, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `COOP same-origin-allow-popups`, `CORP same-origin`, restrictive `Permissions-Policy`.
+- **Clickjacking**: refuses to run inside any frame (checked in code, so it also holds on hosts that cannot send headers).
+- Other headers (where the host supports them, e.g. Cloudflare Pages via `_headers`): HSTS, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `COOP same-origin-allow-popups`, `CORP same-origin`, restrictive `Permissions-Policy`.
 - No analytics, trackers, CDNs or third-party fonts.
 - One tab at a time (Web Locks) to avoid split-brain edits.
 - **Tamper-checked offline cache**: the service worker stores the SHA-256 of every app file at build time and never serves a cached file that differs, so a script writing to CacheStorage cannot plant code. The service worker itself runs under `default-src 'none'; connect-src 'self'`.
@@ -49,6 +50,15 @@ Drive holds: `vault.json` (wrapped DEK ×2, salts) and `n_<random-id>.json` (cip
 ## Auto-lock
 
 After N minutes idle (default 10, setting 1–60): pending edits are saved, then the key and all decrypted notes are dropped and the UI is torn down.
+
+## Hosting on GitHub Pages
+
+GitHub Pages cannot send HTTP headers, so there the policy comes from the `<meta>` CSP in each page
+(everything above except `frame-ancestors`; the in-code frame check covers that). `github.io` is HSTS-preloaded.
+
+**Rule:** all GitHub Pages sites of one account share one origin (`<name>.github.io`). Do not publish any
+other GitHub Pages site on the same account, or another site there would be treated as part of Lemma.
+For a fully separate origin, use a custom domain or Cloudflare Pages.
 
 ## Limits (honest)
 

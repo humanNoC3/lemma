@@ -27,7 +27,7 @@ async function newDevice(browser: import('@playwright/test').Browser, g: FakeGoo
   await g.attach(ctx);
   const problems = watch(ctx);
   const page = await ctx.newPage();
-  await page.goto('/');
+  await page.goto('./');
   return { ctx, page, problems };
 }
 
@@ -190,7 +190,7 @@ test('full journey: create vault, write, sync, lock, second device, recovery', a
   for (const d of [A, B, C]) expect(d.problems, d.problems.join('\n')).toEqual([]);
   // Google's sign-in script only ever loaded in the separate sign-in window, never next to notes.
   expect(g.gisLoadedBy.length).toBeGreaterThan(0);
-  for (const u of g.gisLoadedBy) expect(new URL(u).pathname).toBe('/auth/google/');
+  for (const u of g.gisLoadedBy) expect(new URL(u).pathname).toMatch(/\/auth\/google\/$/);
   await Promise.all([A.ctx.close(), B.ctx.close(), C.ctx.close()]);
 });
 
@@ -310,7 +310,7 @@ test('opens and unlocks with no internet after the first visit', async ({ browse
   await g.attach(ctx);
   const problems = watch(ctx);
   const page = await ctx.newPage();
-  await page.goto('/');
+  await page.goto('./');
   await createVault(page);
   await synced(page);
   await page.evaluate(async () => {
@@ -335,7 +335,7 @@ test('opens and unlocks with no internet after the first visit', async ({ browse
 });
 
 test('app shell uses strict security headers', async ({ request }) => {
-  const res = await request.get('/');
+  const res = await request.get('./');
   const h = res.headers();
   expect(h['content-security-policy']).toContain("default-src 'none'");
   expect(h['content-security-policy']).toContain("script-src 'self'");
@@ -350,12 +350,36 @@ test('app shell uses strict security headers', async ({ request }) => {
   expect(html).not.toContain('accounts.google.com');
 
   // The sign-in window has its own, narrower policy that allows only Google's sign-in script.
-  const auth = await request.get('/auth/google/');
+  const auth = await request.get('auth/google/');
   const csp = auth.headers()['content-security-policy'];
   expect(csp).toContain("script-src 'self' https://accounts.google.com/gsi/client");
   expect(csp).not.toContain('googleapis.com');
   expect(csp).toContain("frame-ancestors 'none'");
-  expect((await request.get('/sw.js')).headers()['content-security-policy']).toBe("default-src 'none'; connect-src 'self'");
+  expect((await request.get('sw.js')).headers()['content-security-policy']).toBe("default-src 'none'; connect-src 'self'");
+});
+
+test('refuses to run inside another site\'s frame, even without frame-blocking headers', async ({ browser, baseURL }) => {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  // Simulate a host like GitHub Pages: strip X-Frame-Options and frame-ancestors.
+  await ctx.route(`${baseURL}**`, async (route) => {
+    if (route.request().resourceType() !== 'document') return route.continue();
+    const res = await route.fetch();
+    const headers = { ...res.headers() };
+    delete headers['x-frame-options'];
+    delete headers['content-security-policy'];
+    return route.fulfill({ response: res, headers });
+  });
+  await ctx.route('https://evil.example/', (route) =>
+    route.fulfill({ status: 200, contentType: 'text/html', body: `<iframe id=f src="${baseURL}" width=800 height=600></iframe>` }),
+  );
+  await page.goto('https://evil.example/');
+  const frame = page.frameLocator('#f');
+  await expect(frame.locator('#app')).toBeAttached();
+  await page.waitForTimeout(800);
+  await expect(frame.locator('#app > *')).toHaveCount(0);
+  await expect(frame.getByRole('button')).toHaveCount(0);
+  await ctx.close();
 });
 
 test('sign-in window refuses to run when not opened by Lemma', async ({ browser }) => {
@@ -363,7 +387,7 @@ test('sign-in window refuses to run when not opened by Lemma', async ({ browser 
   const ctx = await browser.newContext();
   await g.attach(ctx);
   const page = await ctx.newPage();
-  await page.goto('/auth/google/#s=bad');
+  await page.goto('auth/google/#s=bad');
   await expect(page.getByText('This sign-in window was not opened by Lemma.')).toBeVisible();
   expect(g.gisLoadedBy).toEqual([]);
   await ctx.close();
@@ -374,7 +398,7 @@ test('offline cache refuses a tampered app file', async ({ browser }) => {
   const ctx = await browser.newContext({ serviceWorkers: 'allow' });
   await g.attach(ctx);
   const page = await ctx.newPage();
-  await page.goto('/');
+  await page.goto('./');
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });

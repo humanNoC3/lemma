@@ -6,6 +6,9 @@ import { defineConfig, type Plugin } from 'vite';
 import { cspFor, headersFile, metaCspFor, SECURITY_HEADERS } from './security-headers.ts';
 
 const root = import.meta.dirname;
+/** '/' by default; '/lemma/' when built for GitHub Pages (BASE_PATH env). */
+const base = process.env.BASE_PATH ?? '/';
+if (!/^\/([A-Za-z0-9._-]+\/)*$/.test(base)) throw new Error(`Bad BASE_PATH: ${base}`);
 
 /** Adds the CSP <meta> fallback to every built HTML page (not in dev: Vite dev needs inline styles). */
 function cspMeta(): Plugin {
@@ -34,7 +37,8 @@ function previewHeaders(): Plugin {
     name: 'lemma-preview-headers',
     configurePreviewServer(server) {
       server.middlewares.use((req, res, next) => {
-        const path = (req.url ?? '/').split(/[?#]/)[0]!;
+        let path = (req.url ?? '/').split(/[?#]/)[0]!;
+        if (path.startsWith(base)) path = '/' + path.slice(base.length);
         for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
         res.setHeader('Content-Security-Policy', cspFor(path));
         next();
@@ -60,18 +64,22 @@ function deployFiles(): Plugin {
         .sort();
       // Each file's SHA-256 goes into sw.js; the service worker refuses cached files that do not match.
       const sha = (f: string) => createHash('sha256').update(readFileSync(join(outDir, f))).digest('base64');
-      const precache = files.map((f) => ({ url: f === '/index.html' ? '/' : f, sha256: sha(f) }));
+      const precache = files.map((f) => ({ url: base + (f === '/index.html' ? '' : f.slice(1)), sha256: sha(f) }));
       const version = createHash('sha256').update(JSON.stringify(precache)).digest('hex').slice(0, 16);
       const template = readFileSync(join(root, 'scripts/sw-template.js'), 'utf8');
       writeFileSync(
         join(outDir, 'sw.js'),
-        template.replace('__VERSION__', JSON.stringify(version)).replace('__PRECACHE__', JSON.stringify(precache)),
+        template
+          .replace('__VERSION__', JSON.stringify(version))
+          .replace('__BASE__', JSON.stringify(base))
+          .replace('__PRECACHE__', JSON.stringify(precache)),
       );
     },
   };
 }
 
 export default defineConfig({
+  base,
   plugins: [cspMeta(), deployFiles(), previewHeaders()],
   build: {
     target: 'es2022',

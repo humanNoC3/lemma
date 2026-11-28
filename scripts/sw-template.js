@@ -4,6 +4,7 @@
 // A cached file that was altered (e.g. by a script writing to CacheStorage) is never served.
 const VERSION = __VERSION__;
 const PRECACHE = __PRECACHE__;
+const BASE = __BASE__;
 const CACHE = `lemma-${VERSION}`;
 const EXPECTED = new Map(PRECACHE.map((e) => [e.url, e.sha256]));
 
@@ -57,11 +58,11 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);
   // Only our own static files. Google APIs and the sign-in window always use the network.
-  if (req.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/auth/')) return;
+  if (req.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith(`${BASE}auth/`)) return;
   if (req.mode === 'navigate') {
     // Network first so updates arrive; offline, fall back to the verified cached app.
     event.respondWith(
-      fetch(req).catch(async () => (await cachedVerified('/')) || new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } })),
+      fetch(req).catch(async () => (await cachedVerified(BASE)) || new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } })),
     );
     return;
   }
