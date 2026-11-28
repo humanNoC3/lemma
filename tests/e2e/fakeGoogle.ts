@@ -29,22 +29,25 @@ export class FakeGoogle {
     return [...this.files.values()].map((f) => `${f.name}\n${f.content}`).join('\n');
   }
 
+  /** URLs of the documents that loaded Google's sign-in script. Must only ever be the sign-in window. */
+  gisLoadedBy: string[] = [];
+
   async attach(ctx: BrowserContext) {
-    await ctx.route('https://accounts.google.com/**', (route) => this.oauth(route));
+    await ctx.route('https://accounts.google.com/gsi/client', (route) => {
+      this.gisLoadedBy.push(route.request().frame().url());
+      return route.fulfill({ status: 200, body: FAKE_GIS, headers: { 'content-type': 'text/javascript' } });
+    });
+    await ctx.route('https://accounts.google.com/gsi/fake-token**', (route) => this.mintToken(route));
     await ctx.route('https://www.googleapis.com/**', (route) => this.drive(route));
     await ctx.route('https://oauth2.googleapis.com/**', (route) => route.fulfill({ status: 200, body: '', headers: cors() }));
   }
 
-  private async oauth(route: Route) {
-    const url = new URL(route.request().url());
-    const q = url.searchParams;
-    if (q.get('client_id') !== TEST_CLIENT_ID || q.get('response_type') !== 'token' || q.get('scope') !== SCOPE) {
-      return route.fulfill({ status: 400, body: 'bad oauth request' });
-    }
+  private async mintToken(route: Route) {
+    const q = new URL(route.request().url()).searchParams;
+    if (q.get('client_id') !== TEST_CLIENT_ID || q.get('scope') !== SCOPE) return json(route, 400, { error: 'invalid_request' });
     const token = `ya29.fake-${++this.seq}-${Math.random().toString(36).slice(2)}-token`;
     this.tokens.add(token);
-    const frag = new URLSearchParams({ access_token: token, token_type: 'Bearer', expires_in: '3599', scope: SCOPE, state: q.get('state') ?? '' });
-    return route.fulfill({ status: 302, headers: { location: `${q.get('redirect_uri')}#${frag}` } });
+    return json(route, 200, { access_token: token, token_type: 'Bearer', expires_in: 3599, scope: SCOPE });
   }
 
   private async drive(route: Route) {
@@ -93,6 +96,17 @@ export class FakeGoogle {
     return json(route, 400, { error: { message: `unhandled ${req.method()} ${p}` } });
   }
 }
+
+/** Stand-in for Google Identity Services' token client. Like the real one, it needs a user click. */
+const FAKE_GIS = `
+window.google = { accounts: { oauth2: { initTokenClient(cfg) {
+  return { requestAccessToken() {
+    if (!navigator.userActivation.isActive) { cfg.error_callback && cfg.error_callback({ type: 'popup_failed_to_open' }); return; }
+    fetch('https://accounts.google.com/gsi/fake-token?client_id=' + encodeURIComponent(cfg.client_id) + '&scope=' + encodeURIComponent(cfg.scope))
+      .then((r) => r.json())
+      .then((t) => cfg.callback(t), () => cfg.error_callback && cfg.error_callback({ type: 'unknown' }));
+  } };
+} } } };`;
 
 function cors() {
   return {

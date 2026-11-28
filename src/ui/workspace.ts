@@ -21,7 +21,7 @@ export interface WorkspaceActions {
 const excerpt = (body: string) =>
   body
     .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/\$\$[\s\S]*?\$\$/g, ' [math] ')
+    .replace(/\$\$[\s\S]*?\$\$/g, ' ⋯ ')
     .replace(/[#>*_`~[\]()|-]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
@@ -128,7 +128,7 @@ export class Workspace {
       h(
         'div',
         { class: 'rail-head' },
-        h('div', { class: 'brand' }, h('span', { class: 'qed', 'aria-hidden': 'true' }, '∎'), 'Lemma'),
+        h('div', { class: 'brand' }, h('span', { class: 'qed', 'aria-hidden': 'true' }), 'Lemma'),
         h(
           'div',
           { class: 'row' },
@@ -356,7 +356,7 @@ export class Workspace {
       h(
         'div',
         {},
-        h('span', { class: 'qed', 'aria-hidden': 'true' }, '∎'),
+        h('span', { class: 'qed', 'aria-hidden': 'true' }),
         h('p', {}, this.s.notes.size ? 'Pick a note, or start a new one.' : 'Your notebook is empty.'),
         h('button', { type: 'button', class: 'btn btn-primary', on: { click: () => this.newNote() } }, icon('plus', 18), 'New note'),
       ),

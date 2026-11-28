@@ -90,7 +90,7 @@ export function icon(name: keyof typeof ICONS | string, size = 20): SVGSVGElemen
 
 /** Icon button with an accessible name (shown as tooltip too). */
 export function iconButton(name: string, label: string, onClick: (e: MouseEvent) => void, extra: Props = {}): HTMLButtonElement {
-  return h('button', { type: 'button', class: `icon-btn ${extra.class ?? ''}`.trim(), 'aria-label': label, title: label, ...extra, on: { click: onClick } }, icon(name));
+  return h('button', { type: 'button', 'aria-label': label, title: label, ...extra, class: `icon-btn ${extra.class ?? ''}`.trim(), on: { click: onClick } }, icon(name));
 }
 
 export function download(name: string, data: BlobPart, type: string) {

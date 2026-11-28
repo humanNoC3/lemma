@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
-import { headersFile, META_CSP, SECURITY_HEADERS } from './security-headers.ts';
+import { cspFor, headersFile, metaCspFor, SECURITY_HEADERS } from './security-headers.ts';
 
 const root = import.meta.dirname;
 
@@ -14,8 +14,8 @@ function cspMeta(): Plugin {
     apply: 'build',
     transformIndexHtml: {
       order: 'post',
-      handler: () => [
-        { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: META_CSP }, injectTo: 'head-prepend' },
+      handler: (_html, ctx) => [
+        { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: metaCspFor(ctx.path.replace(/index\.html$/, '')) }, injectTo: 'head-prepend' },
       ],
     },
   };
@@ -26,6 +26,21 @@ function walk(dir: string): string[] {
     const p = join(dir, name);
     return statSync(p).isDirectory() ? walk(p) : [p];
   });
+}
+
+/** `vite preview` serves the same headers as production, including the per-path CSP. */
+function previewHeaders(): Plugin {
+  return {
+    name: 'lemma-preview-headers',
+    configurePreviewServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const path = (req.url ?? '/').split(/[?#]/)[0]!;
+        for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
+        res.setHeader('Content-Security-Policy', cspFor(path));
+        next();
+      });
+    },
+  };
 }
 
 /** Writes dist/_headers and dist/sw.js (with a precache list of the exact build output). */
@@ -43,21 +58,21 @@ function deployFiles(): Plugin {
         .map((f) => '/' + relative(outDir, f).split('\\').join('/'))
         .filter((f) => !['/_headers', '/sw.js', '/robots.txt'].includes(f) && !f.startsWith('/auth/') && !/\.(map|ttf|woff)$/.test(f))
         .sort();
-      const hash = createHash('sha256');
-      for (const f of files) hash.update(f).update(readFileSync(join(outDir, f)));
-      const version = hash.digest('hex').slice(0, 16);
-      const precache = files.map((f) => (f === '/index.html' ? '/' : f));
+      // Each file's SHA-256 goes into sw.js; the service worker refuses cached files that do not match.
+      const sha = (f: string) => createHash('sha256').update(readFileSync(join(outDir, f))).digest('base64');
+      const precache = files.map((f) => ({ url: f === '/index.html' ? '/' : f, sha256: sha(f) }));
+      const version = createHash('sha256').update(JSON.stringify(precache)).digest('hex').slice(0, 16);
       const template = readFileSync(join(root, 'scripts/sw-template.js'), 'utf8');
       writeFileSync(
         join(outDir, 'sw.js'),
-        template.replace('__VERSION__', JSON.stringify(version)).replace('__PRECACHE__', JSON.stringify(precache, null, 0)),
+        template.replace('__VERSION__', JSON.stringify(version)).replace('__PRECACHE__', JSON.stringify(precache)),
       );
     },
   };
 }
 
 export default defineConfig({
-  plugins: [cspMeta(), deployFiles()],
+  plugins: [cspMeta(), deployFiles(), previewHeaders()],
   build: {
     target: 'es2022',
     sourcemap: false,
@@ -66,12 +81,12 @@ export default defineConfig({
     rolldownOptions: {
       input: {
         main: resolve(root, 'index.html'),
-        callback: resolve(root, 'auth/callback/index.html'),
+        signin: resolve(root, 'auth/google/index.html'),
       },
     },
   },
   server: { port: 5173, strictPort: true },
-  preview: { port: 4173, strictPort: true, headers: SECURITY_HEADERS },
+  preview: { port: 4173, strictPort: true },
   test: {
     include: ['tests/unit/**/*.test.ts'],
     environment: 'node',

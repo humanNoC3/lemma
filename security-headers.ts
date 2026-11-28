@@ -1,7 +1,10 @@
 // Single source of truth for the security headers.
 // Used for: dist/_headers (Cloudflare Pages / Netlify), `vite preview`, and the <meta> CSP fallback.
 
-const csp: Record<string, string[]> = {
+type Policy = Record<string, string[]>;
+
+/** The notes app: only our own code runs here. */
+const MAIN: Policy = {
   'default-src': ["'none'"],
   'script-src': ["'self'"],
   'style-src': ["'self'"],
@@ -21,36 +24,73 @@ const csp: Record<string, string[]> = {
   'trusted-types': ['dompurify', 'lemma-sw'],
 };
 
-const serialize = (omit: string[] = []) =>
-  Object.entries(csp)
+/** The separate sign-in window: the only place Google's sign-in library may load (as Google documents). */
+const AUTH: Policy = {
+  'default-src': ["'none'"],
+  'script-src': ["'self'", 'https://accounts.google.com/gsi/client'],
+  'style-src': ["'self'", 'https://accounts.google.com/gsi/style'],
+  'frame-src': ['https://accounts.google.com/gsi/'],
+  'connect-src': ['https://accounts.google.com/gsi/'],
+  'img-src': ["'self'", 'data:'],
+  'font-src': ["'self'"],
+  'form-action': ["'none'"],
+  'frame-ancestors': ["'none'"],
+  'base-uri': ["'none'"],
+  'object-src': ["'none'"],
+};
+
+const serialize = (p: Policy, omit: string[] = []) =>
+  Object.entries(p)
     .filter(([k]) => !omit.includes(k))
     .map(([k, v]) => `${k} ${v.join(' ')}`)
     .join('; ');
 
-export const CONTENT_SECURITY_POLICY = serialize();
-/** <meta> cannot carry frame-ancestors; the header version does. */
-export const META_CSP = serialize(['frame-ancestors']);
+export const CONTENT_SECURITY_POLICY = serialize(MAIN);
+export const AUTH_CONTENT_SECURITY_POLICY = serialize(AUTH);
 
+export const AUTH_PATH = '/auth/google/';
+
+/** The service worker only ever talks to our own origin. */
+export const SW_CONTENT_SECURITY_POLICY = "default-src 'none'; connect-src 'self'";
+
+/** CSP for a request path. */
+export function cspFor(path: string): string {
+  if (path === '/sw.js') return SW_CONTENT_SECURITY_POLICY;
+  return path.startsWith(AUTH_PATH) ? AUTH_CONTENT_SECURITY_POLICY : CONTENT_SECURITY_POLICY;
+}
+
+/** <meta> cannot carry frame-ancestors; the header version does. */
+export function metaCspFor(path: string): string {
+  return serialize(path.startsWith(AUTH_PATH) ? AUTH : MAIN, ['frame-ancestors']);
+}
+
+/** Headers for every response (CSP is added per path). */
 export const SECURITY_HEADERS: Record<string, string> = {
-  'Content-Security-Policy': CONTENT_SECURITY_POLICY,
   'Strict-Transport-Security': 'max-age=63072000; includeSubDomains',
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'no-referrer',
-  // Lets the Google sign-in popup report back; still isolates us from other sites' windows.
+  // Lets sign-in popups report back; still isolates us from other sites' windows.
   'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
   'Cross-Origin-Resource-Policy': 'same-origin',
   'Permissions-Policy':
-    'accelerometer=(), autoplay=(), bluetooth=(), browsing-topics=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=(), xr-spatial-tracking=()',
+    'accelerometer=(), autoplay=(), browsing-topics=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=(), xr-spatial-tracking=()',
   'X-Permitted-Cross-Domain-Policies': 'none',
 };
 
-/** Cloudflare Pages `_headers` file. */
+/**
+ * Cloudflare Pages `_headers`. CSP is set per path (never on /*), because Cloudflare joins duplicate
+ * headers and two CSPs would both apply. Pages without a header still carry the <meta> CSP.
+ */
 export function headersFile(): string {
-  const lines = ['/*', ...Object.entries(SECURITY_HEADERS).map(([k, v]) => `  ${k}: ${v}`)];
-  lines.push('', '/assets/*', '  Cache-Control: public, max-age=31536000, immutable');
-  lines.push('', '/sw.js', '  Cache-Control: no-cache');
-  lines.push('', '/index.html', '  Cache-Control: no-cache');
-  lines.push('', '/auth/callback/*', '  Cache-Control: no-store');
-  return lines.join('\n') + '\n';
+  const block = (path: string, headers: Record<string, string>) => [path, ...Object.entries(headers).map(([k, v]) => `  ${k}: ${v}`), ''];
+  return [
+    ...block('/*', SECURITY_HEADERS),
+    ...block('/', { 'Content-Security-Policy': CONTENT_SECURITY_POLICY, 'Cache-Control': 'no-cache' }),
+    ...block('/index.html', { 'Content-Security-Policy': CONTENT_SECURITY_POLICY, 'Cache-Control': 'no-cache' }),
+    ...block(AUTH_PATH, { 'Content-Security-Policy': AUTH_CONTENT_SECURITY_POLICY, 'Cache-Control': 'no-store' }),
+    ...block(`${AUTH_PATH}index.html`, { 'Content-Security-Policy': AUTH_CONTENT_SECURITY_POLICY, 'Cache-Control': 'no-store' }),
+    ...block('/assets/*', { 'Cache-Control': 'public, max-age=31536000, immutable' }),
+    ...block('/sw.js', { 'Cache-Control': 'no-cache', 'Content-Security-Policy': SW_CONTENT_SECURITY_POLICY }),
+  ].join('\n');
 }

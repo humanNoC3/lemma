@@ -1,15 +1,18 @@
-// Google sign-in without loading any third-party script into this page.
-// OAuth 2.0 token flow in a popup → Google redirects to /auth/callback/ (same origin) → token handed back
-// over a same-origin BroadcastChannel. The token lives only in this tab's memory and expires in ≤1 hour.
-// If popups are blocked (or in an iOS home-screen app) it falls back to a full-page redirect.
+// Google sign-in, isolated from your notes.
+//
+// Google requires its Identity Services library (GIS) for browser sign-in. GIS is third-party code, so it
+// never runs in the notes page. Instead:
+//   1. The notes page opens /auth/google/ (same origin) in a small window, passing a random state.
+//   2. That page first cuts its link back to the notes page (window.opener = null), then loads GIS.
+//   3. After the person approves, it posts the token + state over a same-origin BroadcastChannel and closes.
+//   4. The notes page accepts only a message with its exact state, and checks scope, type and expiry.
+// The token lives only in this tab's memory (≤1 hour) and is revoked on sign-out.
 
 import { randomId } from '../util/bytes';
 
 export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
-const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
-const CHANNEL = 'lemma-oauth';
-const REDIRECT_STATE_KEY = 'lemma.oauth.state';
-const REDIRECT_RESULT_KEY = 'lemma.oauth.result';
+export const AUTH_CHANNEL = 'lemma-oauth';
+export const AUTH_PAGE = '/auth/google/';
 
 export interface Token {
   accessToken: string;
@@ -19,7 +22,7 @@ export interface Token {
 export interface OAuthMessage {
   state: string;
   access_token?: string | null;
-  expires_in?: string | null;
+  expires_in?: string | number | null;
   scope?: string | null;
   token_type?: string | null;
   error?: string | null;
@@ -36,15 +39,17 @@ export function isValidClientId(id: string | undefined): id is string {
   return typeof id === 'string' && /^[0-9]{6,30}-[a-z0-9]{10,64}\.apps\.googleusercontent\.com$/.test(id);
 }
 
-export function redirectUri(): string {
-  return `${location.origin}/auth/callback/`;
-}
+export const isValidState = (s: unknown): s is string => typeof s === 'string' && /^[A-Za-z0-9_-]{20,64}$/.test(s);
 
 /** Validates what came back from Google. Throws on anything unexpected. */
 export function tokenFromMessage(msg: OAuthMessage, now = Date.now()): Token {
   if (msg.error) {
     throw new AuthCancelledError(
-      msg.error === 'access_denied' ? 'You did not allow access to Google Drive, so Lemma cannot sync.' : `Google sign-in failed (${msg.error}).`,
+      msg.error === 'access_denied'
+        ? 'You did not allow access to Google Drive, so Lemma cannot sync.'
+        : msg.error === 'popup_closed'
+          ? 'The Google window was closed before sign-in finished.'
+          : `Google sign-in failed (${String(msg.error).slice(0, 80)}).`,
     );
   }
   const t = msg.access_token ?? '';
@@ -62,8 +67,6 @@ export function tokenFromMessage(msg: OAuthMessage, now = Date.now()): Token {
 export class GoogleAuth {
   private token: Token | null = null;
   private listeners = new Set<() => void>();
-
-  constructor(private readonly clientId: string) {}
 
   /** Current token if it has at least a minute left. */
   get(): string | null {
@@ -90,77 +93,47 @@ export class GoogleAuth {
     if (this.token) this.set(null);
   }
 
-  private authUrl(state: string, opts: { loginHint?: string; selectAccount?: boolean }): string {
-    const q = new URLSearchParams({
-      client_id: this.clientId,
-      redirect_uri: redirectUri(),
-      response_type: 'token',
-      scope: DRIVE_SCOPE,
-      state,
-      include_granted_scopes: 'false',
-    });
-    if (opts.selectAccount) q.set('prompt', 'select_account');
-    else if (opts.loginHint) q.set('login_hint', opts.loginHint);
-    return `${AUTH_URL}?${q}`;
-  }
-
-  /**
-   * Must be called directly inside a click/submit handler (before any await) so the popup is allowed.
-   */
+  /** Must be called directly inside a click/submit handler (before any await) so the window may open. */
   connect(opts: { loginHint?: string; selectAccount?: boolean; signal?: AbortSignal } = {}): Promise<Token> {
-    const standaloneIOS =
-      /iPad|iPhone|iPod/.test(navigator.userAgent) && (navigator as Navigator & { standalone?: boolean }).standalone === true;
-    const popupState = `p.${randomId(24)}`;
-    const popup = standaloneIOS ? null : window.open(this.authUrl(popupState, opts), 'lemma-google', 'popup,width=520,height=700');
-    if (!popup) {
-      const state = `r.${randomId(24)}`;
-      sessionStorage.setItem(REDIRECT_STATE_KEY, state);
-      location.assign(this.authUrl(state, opts));
-      return new Promise(() => {}); // page is navigating away
+    const state = randomId(24);
+    const frag = new URLSearchParams({ s: state, a: opts.selectAccount ? '1' : '0' });
+    if (opts.loginHint && !opts.selectAccount) frag.set('h', opts.loginHint);
+    const w = window.open(`${AUTH_PAGE}#${frag}`, 'lemma-google-signin', 'popup,width=480,height=640');
+    if (!w) {
+      return Promise.reject(new AuthCancelledError('Your browser blocked the sign-in window. Allow pop-ups for this site, then try again.'));
     }
     return new Promise<Token>((resolve, reject) => {
-      const bc = new BroadcastChannel(CHANNEL);
-      const cleanup = () => {
+      const bc = new BroadcastChannel(AUTH_CHANNEL);
+      let settled = false;
+      const finish = (fn: () => void) => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timer);
+        clearInterval(poll);
         bc.close();
         opts.signal?.removeEventListener('abort', onAbort);
+        fn();
       };
-      const onAbort = () => {
-        cleanup();
-        reject(new AuthCancelledError());
-      };
-      const timer = setTimeout(() => {
-        cleanup();
-        reject(new AuthCancelledError('Google sign-in took too long. Try again.'));
-      }, 5 * 60_000);
+      const onAbort = () => finish(() => reject(new AuthCancelledError()));
+      const timer = setTimeout(() => finish(() => reject(new AuthCancelledError('Google sign-in took too long. Try again.'))), 5 * 60_000);
+      // If the person closes the sign-in window, stop waiting (small delay lets a final message arrive first).
+      const poll = setInterval(() => {
+        if (w.closed) setTimeout(() => finish(() => reject(new AuthCancelledError('The sign-in window was closed.'))), 800);
+      }, 500);
       opts.signal?.addEventListener('abort', onAbort);
       bc.onmessage = (ev: MessageEvent<OAuthMessage>) => {
-        if (!ev.data || typeof ev.data !== 'object' || ev.data.state !== popupState) return;
-        cleanup();
-        try {
-          const t = tokenFromMessage(ev.data);
-          this.set(t);
-          resolve(t);
-        } catch (e) {
-          reject(e);
-        }
+        if (!ev.data || typeof ev.data !== 'object' || ev.data.state !== state) return;
+        finish(() => {
+          try {
+            const t = tokenFromMessage(ev.data);
+            this.set(t);
+            resolve(t);
+          } catch (e) {
+            reject(e);
+          }
+        });
       };
     });
-  }
-
-  /** After a full-page redirect sign-in: pick up the token the callback page left for us (once). */
-  consumeRedirectResult(): Token | null {
-    let raw: string | null = null;
-    try {
-      raw = sessionStorage.getItem(REDIRECT_RESULT_KEY);
-      sessionStorage.removeItem(REDIRECT_RESULT_KEY);
-    } catch {
-      return null;
-    }
-    if (!raw) return null;
-    const t = tokenFromMessage(JSON.parse(raw) as OAuthMessage);
-    this.set(t);
-    return t;
   }
 
   /** Sign out: tell Google to revoke the token, then forget it. */
@@ -181,5 +154,3 @@ export class GoogleAuth {
     }
   }
 }
-
-export const OAUTH_KEYS = { CHANNEL, REDIRECT_STATE_KEY, REDIRECT_RESULT_KEY };

@@ -5,7 +5,7 @@ import { MIN_PASSPHRASE_LENGTH } from '../crypto/vault';
 import { download, h, icon } from './dom';
 import { passphraseStrength, toast } from './overlay';
 
-const brand = () => h('h1', { class: 'brand' }, h('span', { class: 'qed', 'aria-hidden': 'true' }, '∎'), 'Lemma');
+const brand = () => h('h1', { class: 'brand' }, h('span', { class: 'qed', 'aria-hidden': 'true' }), 'Lemma');
 
 const gate = (...children: (Node | null | false | undefined)[]) =>
   h('div', { class: 'gate paper' }, h('div', { class: 'gate-card' }, ...children));
@@ -142,7 +142,7 @@ export function recoveryKeyPanel(o: { recoveryKey: string; onDone: () => void; d
     'div',
     {},
     h('p', { class: 'lede' }, 'If you forget your passphrase, this key is the only way back into your notes. Nobody can reset it for you.'),
-    h('div', { class: 'recovery-key', 'aria-label': 'Recovery key' }, o.recoveryKey),
+    h('div', { class: 'recovery-key', role: 'group', 'aria-label': `Recovery key ${o.recoveryKey}` }, ...o.recoveryKey.split('-').map((g) => h('span', {}, g))),
     h(
       'div',
       { class: 'row' },

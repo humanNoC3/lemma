@@ -191,18 +191,21 @@ async function afterGoogle(): Promise<void> {
   return route(message);
 }
 
-/** The device holds notes for a vault that no longer exists in Drive: keep unsynced ones as an encrypted file, then clear. */
+/**
+ * This device holds notes for a vault that is no longer the one in Drive. Before clearing it, save every
+ * local note (still encrypted, opens with the old passphrase) as a file, so nothing is ever lost.
+ */
 async function retireOldCache(cache: LocalCache, cv: CachedVault) {
-  const unsynced = (await cache.all()).filter((r) => r.dirty && !r.purge);
-  if (unsynced.length) {
-    download(`lemma-unsynced-${today()}.json`, makeBackup(cv.vault, unsynced.map((r) => r.env)), 'application/json');
-    toast(`Saved ${unsynced.length} unsynced note(s) as an encrypted backup file. Import it later with its old passphrase.`, { ms: 12_000 });
+  const recs = (await cache.all()).filter((r) => !r.purge);
+  if (recs.length) {
+    download(`lemma-previous-vault-${today()}.json`, makeBackup(cv.vault, recs.map((r) => r.env)), 'application/json');
+    toast(`Saved this device's ${recs.length} note(s) from the previous vault as an encrypted backup file. Import it any time with the old passphrase.`, { ms: 15_000 });
   }
   await cache.clearNotes();
 }
 
 function unlock(account: Account, cache: LocalCache, pass: string): Promise<string | null> {
-  const connecting = auth.connected() ? null : connect({ loginHint: account.email });
+  const connecting = auth.connected() || !navigator.onLine ? null : connect({ loginHint: account.email });
   connecting?.catch((e) => {
     if (session) toast(`${describe(e)} Your notes stay on this device until you connect.`, { error: true });
   });
@@ -636,12 +639,7 @@ async function main() {
   registerServiceWorker();
   const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
   if (!isValidClientId(clientId)) return show(configMissingScreen());
-  auth = new GoogleAuth(clientId);
-  try {
-    auth.consumeRedirectResult();
-  } catch (e) {
-    queueMicrotask(() => toast(describe(e), { error: true }));
-  }
+  auth = new GoogleAuth();
   if ((await acquireTabLock()) === 'busy') {
     return show(
       busyTabScreen(async () => {

@@ -83,6 +83,10 @@ body {
   height: 100%;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 body {
   background: var(--paper);
   color: var(--ink);
@@ -330,7 +334,7 @@ select {
 }
 .brand {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
   margin: 0 0 4px;
   font-size: 40px;
@@ -338,10 +342,17 @@ select {
   letter-spacing: -0.03em;
   line-height: 1;
 }
+.qed {
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  background: var(--accent);
+  flex: none;
+}
 .brand .qed {
-  color: var(--accent);
-  font-size: 0.8em;
-  transform: translateY(-0.02em);
+  width: 0.42em;
+  height: 0.42em;
+  margin-right: 0.04em;
 }
 .gate h1.brand + .lede {
   margin-top: 12px;
@@ -419,16 +430,24 @@ select {
   white-space: nowrap;
 }
 .recovery-key {
-  margin: 0 0 16px;
-  padding: 16px;
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  justify-content: center;
+  gap: 6px 18px;
+  margin: 0 0 12px;
+  padding: 16px 12px;
   border: 1px dashed var(--accent);
   border-radius: 10px;
   background: var(--accent-soft);
-  font: 600 20px/1.6 var(--font-mono);
-  letter-spacing: 0.06em;
-  text-align: center;
-  word-spacing: 0.3em;
+  font: 400 21px/1.4 var(--font-mono);
+  letter-spacing: 0.08em;
   user-select: all;
+}
+.recovery-key + .row {
+  margin-bottom: 10px;
+}
+.recovery-key ~ .hint {
+  margin-bottom: 18px;
 }
 .row {
   display: flex;
@@ -589,8 +608,10 @@ kbd {
   cursor: pointer;
   position: relative;
 }
-.note-item:hover {
-  background: color-mix(in srgb, var(--accent-soft) 55%, transparent);
+@media (hover: hover) {
+  .note-item:hover {
+    background: color-mix(in srgb, var(--accent-soft) 55%, transparent);
+  }
 }
 .note-item[aria-current='true'] {
   background: var(--accent-soft);
@@ -821,7 +842,7 @@ button.sync-status:hover span {
   height: 100%;
   border: 0;
   resize: none;
-  font: 400 16px/var(--g) var(--font-mono);
+  font: 400 17px/var(--g) var(--font-ui);
   tab-size: 2;
 }
 .source:focus {
@@ -962,10 +983,9 @@ button.sync-status:hover span {
 }
 .empty-pane .qed {
   display: block;
-  font-size: 56px;
-  line-height: 1;
-  color: var(--accent);
-  margin-bottom: 16px;
+  width: 28px;
+  height: 28px;
+  margin: 0 auto 20px;
 }
 .empty-pane p {
   margin: 0 0 16px;
@@ -999,16 +1019,17 @@ button.sync-status:hover span {
 .app[data-focus='true'] .doc-head,
 .app[data-focus='true'] .source,
 .app[data-focus='true'] .preview {
-  padding-left: max(24px, calc((100% - 72ch) / 2));
-  padding-right: max(24px, calc((100% - 72ch) / 2));
+  padding-left: max(24px, calc((100% - 680px) / 2));
+  padding-right: max(24px, calc((100% - 680px) / 2));
 }
 .app[data-focus='true'] .doc-head {
   padding-top: 64px;
 }
-.app[data-focus='true'] .surfaces[data-mode='split'] .source,
+.app[data-focus='true'] .surfaces[data-mode='split'] {
+  grid-template-columns: 1fr;
+}
 .app[data-focus='true'] .surfaces[data-mode='split'] .preview {
-  padding-left: 32px;
-  padding-right: 32px;
+  display: none;
 }
 
 /* ---------- dialogs, menus, toasts ---------- */

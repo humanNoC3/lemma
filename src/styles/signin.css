@@ -1,0 +1,23 @@
+:root {
+  --paper: #f4f4fa; --sheet: #fdfdff; --ink: #1b1e33; --ink-2: #555a78; --accent: #3b3fb6; --accent-ink: #fff; --line: #d9dae9; --danger: #b3261e;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --paper: #1c2421; --sheet: #202a26; --ink: #e8ede7; --ink-2: #a8b3ac; --accent: #b6bcff; --accent-ink: #161a3d; --line: rgba(226,238,229,.12); --danger: #ff8a80; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 16px;
+  background: var(--paper); color: var(--ink);
+  font: 16px/1.5 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+}
+.card { width: min(400px, 100%); padding: 28px; border: 1px solid var(--line); border-radius: 14px; background: var(--sheet); }
+.brand { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; font-size: 28px; font-weight: 800; letter-spacing: -0.03em; }
+.qed { width: 0.42em; height: 0.42em; background: var(--accent); }
+h2 { margin: 0 0 6px; font-size: 21px; }
+.lede { margin: 0 0 20px; color: var(--ink-2); }
+.btn { width: 100%; min-height: 44px; border: 0; border-radius: 8px; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
+.btn:disabled { opacity: .55; cursor: wait; }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.msg { margin: 12px 0 0; min-height: 1.5em; font-size: 15px; }
+.msg.error { color: var(--danger); }
